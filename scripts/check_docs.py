@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import ast
 import re
 import sys
 from collections import Counter
@@ -79,22 +80,41 @@ def validate_markdown_links() -> list[str]:
     return errors
 
 
+def read_python_constant(path: Path, name: str):
+    """Read a literal module-level assignment without importing the module."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == name
+            for target in node.targets
+        ):
+            return ast.literal_eval(node.value)
+        if (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == name
+        ):
+            return ast.literal_eval(node.value)
+    raise ValueError(f"No literal assignment for {name} found in {path}")
+
+
 def validate_integration_catalog() -> tuple[list[str], int]:
-    # These imports rely on test_support's stubs for farmctl's external runtime
-    # prerequisites, which are not installed in the CI test environment.
-    sys.path.insert(0, str(ROOT / "tests"))
-    import test_support  # noqa: F401  (install optional-runtime stubs)
-
-    sys.path.insert(0, str(ROOT / "src"))
-    from farmctl.integration_inventory import COMPONENTS
-    from farmctl.integration_menu import INTEGRATION_GROUPS
-
     errors: list[str] = []
-    grouped = [name for _category, names in INTEGRATION_GROUPS for name in names]
+    try:
+        components = read_python_constant(
+            ROOT / "src" / "farmctl" / "integration_inventory.py", "COMPONENTS"
+        )
+        integration_groups = read_python_constant(
+            ROOT / "src" / "farmctl" / "integration_menu.py", "INTEGRATION_GROUPS"
+        )
+    except (SyntaxError, TypeError, ValueError) as exc:
+        return [f"Could not read component/group constants: {exc}"], 0
+
+    grouped = [name for _category, names in integration_groups for name in names]
     group_counts = Counter(grouped)
     duplicates = sorted(name for name, count in group_counts.items() if count > 1)
-    missing = sorted(set(COMPONENTS) - set(grouped))
-    unknown = sorted(set(grouped) - set(COMPONENTS))
+    missing = sorted(set(components) - set(grouped))
+    unknown = sorted(set(grouped) - set(components))
     if duplicates:
         errors.append(f"Components assigned to multiple primary roles: {', '.join(duplicates)}")
     if missing:
@@ -110,8 +130,8 @@ def validate_integration_catalog() -> tuple[list[str], int]:
         documented = re.findall(r"\(`([a-z][a-z0-9-]*)`\)", category_section)
         doc_counts = Counter(documented)
         documented_duplicates = sorted(name for name, count in doc_counts.items() if count > 1)
-        documented_missing = sorted(set(COMPONENTS) - set(documented))
-        documented_unknown = sorted(set(documented) - set(COMPONENTS))
+        documented_missing = sorted(set(components) - set(documented))
+        documented_unknown = sorted(set(documented) - set(components))
         if documented_duplicates:
             errors.append(
                 "Components documented more than once: " + ", ".join(documented_duplicates)
@@ -125,7 +145,7 @@ def validate_integration_catalog() -> tuple[list[str], int]:
                 "Unknown components in developer catalog: " + ", ".join(documented_unknown)
             )
 
-    return errors, len(COMPONENTS)
+    return errors, len(components)
 
 
 def main() -> int:
