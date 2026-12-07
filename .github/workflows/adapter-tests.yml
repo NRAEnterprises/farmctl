@@ -40,3 +40,7 @@ jobs:
                   if exc.code != 0:
                       raise
           PY
+      - name: Validate developer documentation and integration catalog
+        env:
+          PYTHONPATH: src:tests
+        run: python scripts/check_docs.py

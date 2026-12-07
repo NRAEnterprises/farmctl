@@ -48,6 +48,17 @@ Some API-oriented components can be detected by a generic client such as
 exists or is reachable. Configure and validate each tool's `preflight_argv`
 before applying adapters.
 
+The selector now separates components into primary-role sections: CPU/HPC
+scheduling, GPU/AI compute, cluster orchestration, provisioning, storage and
+file movement, messaging/streams, networking, inventory/IP registries,
+observability, security, cloud/bare-metal providers, databases/APIs,
+industrial/device I/O, and general utilities. A component appears in one
+section even when it supports additional roles. The [README Integration
+roles overview](../README.md#integration-roles) lists the exact components
+in each section and describes their compute-farming fit. See the
+[developer role catalog](integration-role-catalog.md) for role rationale and
+selector maintenance guidance.
+
 ### `farmctl integration set <component>`
 
 Set an integration's enabled state and/or JSON settings.

@@ -75,6 +75,51 @@ MODULE_PROBES = {
     "netbox": ("pynetbox",),
 }
 
+# Each integration appears in exactly one primary-role section. The section
+# describes its most useful farm role; several tools can support other roles
+# too (for example, Slurm can schedule both CPU and GPU workloads).
+INTEGRATION_GROUPS = (
+    ("CPU / HPC compute pools and workload schedulers", (
+        "slurm", "ray", "nomad", "boinc", "son-of-grid-engine",
+    )),
+    ("GPU and AI compute", ("deepspeed", "ipex-llm")),
+    ("Cluster orchestration and workflow control", (
+        "kubernetes", "keda", "argocd", "temporal", "rubix",
+    )),
+    ("Provisioning and configuration management", ("ansible", "terraform")),
+    ("Storage and file movement", ("truenas", "rsync", "rclone")),
+    ("Messaging, queues, and streaming data", (
+        "nats-jetstream", "kafka", "zeromq", "rabbitmq", "redpanda",
+        "redisstream", "mqtt",
+    )),
+    ("Networking and service connectivity", (
+        "cilium", "tailscale", "nginx", "ngrok", "cloudflare", "wireguard", "ixp",
+    )),
+    ("Node inventory and IP registries", ("netbox", "arin", "ripe")),
+    ("Monitoring, metrics, logs, and traces", (
+        "prometheus", "grafana", "loki", "tempo", "victoriametrics",
+    )),
+    ("Security and runtime protection", ("falco", "tetragon", "falcon")),
+    ("Cloud and bare-metal providers", ("hetzner", "equinix-metal", "ovh")),
+    ("Databases, analytics, and APIs", ("sql", "duckdb", "graphql", "apollo")),
+    ("Industrial and device I/O", ("nubeio", "modbus", "bacnet")),
+    ("General utility", ("regex",)),
+)
+
+GROUPED_COMPONENTS = tuple(
+    component for _category, components in INTEGRATION_GROUPS for component in components
+)
+_MENU_ROWS = tuple(
+    row
+    for category, components in INTEGRATION_GROUPS
+    for row in (("category", category), *(("component", name) for name in components))
+)
+_COMPONENT_ROW = {
+    name: row_index
+    for row_index, (kind, name) in enumerate(_MENU_ROWS)
+    if kind == "component"
+}
+
 
 @dataclass(frozen=True)
 class ToolPresence:
@@ -154,13 +199,19 @@ def _draw_menu(stdscr, selected, presence, adapter_ready, current_index, first_r
     stdscr.erase()
     title = "farmctl integration selection — arrows move, Space toggles, Enter saves, q cancels"
     stdscr.addnstr(0, 0, title, max(1, width - 1), curses.A_BOLD)
-    stdscr.addnstr(1, 0, "Active tools are used by the normal integrate pipeline. Missing tools are dimmed and skipped.",
+    stdscr.addnstr(1, 0, "Grouped by primary farm role. Active tools are used; missing tools are dimmed and skipped.",
                     max(1, width - 1))
     list_top = 3
     visible_rows = max(1, height - list_top - 3)
-    last_row = min(len(COMPONENTS), first_row + visible_rows)
-    for index in range(first_row, last_row):
-        component = COMPONENTS[index]
+    last_row = min(len(_MENU_ROWS), first_row + visible_rows)
+    current_component = GROUPED_COMPONENTS[current_index]
+    for row_index in range(first_row, last_row):
+        kind, label = _MENU_ROWS[row_index]
+        screen_row = list_top + row_index - first_row
+        if kind == "category":
+            stdscr.addnstr(screen_row, 0, f"── {label} ──", max(1, width - 1), curses.A_BOLD)
+            continue
+        component = label
         found = presence[component]
         enabled = component in selected and found.available
         state = "ACTIVE" if enabled else "inactive" if found.available else "not found"
@@ -168,9 +219,9 @@ def _draw_menu(stdscr, selected, presence, adapter_ready, current_index, first_r
         adapter = "adapter ready" if adapter_ready[component] else "adapter missing"
         line = f"{marker} {component:<22} {state:<10} {adapter:<15} {found.detected_by}"
         attr = curses.A_NORMAL if found.available else curses.A_DIM
-        if index == current_index:
+        if component == current_component:
             attr |= curses.A_REVERSE
-        stdscr.addnstr(list_top + index - first_row, 0, line, max(1, width - 1), attr)
+        stdscr.addnstr(screen_row, 0, line, max(1, width - 1), attr)
     footer_y = max(list_top, height - 2)
     stdscr.addnstr(footer_y, 0,
                     "[*] saved active  [ ] installed/inactive  [-] unavailable and not expected",
@@ -188,18 +239,19 @@ def _interactive_loop(stdscr, selected, presence, adapter_ready):
     while True:
         height, _ = stdscr.getmaxyx()
         visible_rows = max(1, height - 6)
-        if current_index < first_row:
-            first_row = current_index
-        elif current_index >= first_row + visible_rows:
-            first_row = current_index - visible_rows + 1
+        current_row = _COMPONENT_ROW[GROUPED_COMPONENTS[current_index]]
+        if current_row < first_row:
+            first_row = current_row
+        elif current_row >= first_row + visible_rows:
+            first_row = current_row - visible_rows + 1
         _draw_menu(stdscr, selected, presence, adapter_ready, current_index, first_row)
         key = stdscr.getch()
         if key in (curses.KEY_UP, ord("k")):
-            current_index = (current_index - 1) % len(COMPONENTS)
+            current_index = (current_index - 1) % len(GROUPED_COMPONENTS)
         elif key in (curses.KEY_DOWN, ord("j")):
-            current_index = (current_index + 1) % len(COMPONENTS)
+            current_index = (current_index + 1) % len(GROUPED_COMPONENTS)
         elif key == ord(" "):
-            selected = toggle_selection(selected, COMPONENTS[current_index], presence)
+            selected = toggle_selection(selected, GROUPED_COMPONENTS[current_index], presence)
         elif key in (10, 13, curses.KEY_ENTER):
             return selected, True
         elif key in (ord("q"), ord("Q"), 27):

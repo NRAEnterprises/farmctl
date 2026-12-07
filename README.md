@@ -57,6 +57,35 @@ Detection means only that a local client/module is installed—it does not
 prove that a remote service is reachable or authenticated. API integrations
 may be detected through a generic client such as `curl`.
 
+#### Integration roles
+
+The selector groups tools by their **primary** compute-farming role. Some
+tools can support more than one role; for example, Slurm can schedule both
+CPU and GPU jobs, while Kubernetes can orchestrate either kind of workload.
+
+| Primary role | Integrations | Best fit in a compute farm |
+| --- | --- | --- |
+| CPU/HPC compute pools and workload schedulers | Slurm, Ray, Nomad, BOINC, Son of Grid Engine | Queue and distribute CPU work across nodes; Slurm and Ray can also participate in GPU workloads. |
+| GPU and AI compute | DeepSpeed, IPEX-LLM | Distributed AI training/inference and hardware-specific acceleration; these are workload runtimes, not general cluster schedulers. |
+| Cluster orchestration and workflow control | Kubernetes, KEDA, Argo CD, Temporal, Rubix | Place and scale services/jobs, reconcile cluster state, or coordinate durable workflows. |
+| Provisioning and configuration management | Ansible, Terraform | Prepare hosts and infrastructure consistently before workloads run. |
+| Storage and file movement | TrueNAS, rsync, rclone | Provide shared/network storage and move or synchronize datasets; rsync/rclone move data but do not themselves create a pooled filesystem. |
+| Messaging, queues, and streaming data | NATS JetStream, Kafka, ZeroMQ, RabbitMQ, Redpanda, Redis Streams, MQTT | Carry job messages, events, and telemetry between nodes; JetStream/streams can persist messages but are not general-purpose disk pools. |
+| Networking and service connectivity | Cilium, Tailscale, NGINX, ngrok, Cloudflare, WireGuard, IXP | Connect nodes and services, route traffic, expose endpoints, or enforce network policy. |
+| Node inventory and IP registries | NetBox, ARIN, RIPE | Track hardware/network inventory and address-registry information; these do not schedule workloads. |
+| Monitoring, metrics, logs, and traces | Prometheus, Grafana, Loki, Tempo, VictoriaMetrics | Observe node health, workload performance, logs, and distributed request paths. |
+| Security and runtime protection | Falco, Tetragon, Falcon | Detect or control suspicious behavior on nodes and workloads. `Falcon` is categorized as endpoint security based on its `falconctl` probe. |
+| Cloud and bare-metal providers | Hetzner, Equinix Metal, OVH | Supply cloud or physical compute nodes to add capacity to the farm. |
+| Databases, analytics, and APIs | SQL, DuckDB, GraphQL, Apollo | Query, analyze, or expose farm and service data; these are not compute pools. |
+| Industrial and device I/O | NubeIO, Modbus, BACnet | Integrate facility controllers and physical-device telemetry, such as power or environmental systems. |
+| General utility | regex | Text matching and support tasks, not a farm scheduler or resource pool. |
+
+These are primary-role groupings, not claims that every integration is
+configured or suitable for every deployment. `Rubix` and `Apollo` can refer
+to different products; verify the intended adapter before enabling them.
+For the component-by-component rationale and maintenance rules, see the
+[developer integration role catalog](docs/integration-role-catalog.md).
+
 `farmctl integrate TARGET --type ssh|adb` uses the saved active set by
 default. `--enable-component NAME` and `--skip-component NAME` are
 repeatable, temporary overrides for one run and do not modify the saved

@@ -13,8 +13,9 @@ from farmctl.integration_inventory import COMPONENTS
 from farmctl.onboarding import PLACEHOLDERS, _expand_argv, validate_adapters, onboard_node
 from farmctl.purge import purge_node
 from farmctl.integration_menu import (
-    COMMAND_PROBES, ToolPresence, detect_tools, saved_selection, save_selection,
-    toggle_selection, _interactive_loop,
+    COMMAND_PROBES, GROUPED_COMPONENTS, INTEGRATION_GROUPS, ToolPresence,
+    detect_tools, saved_selection, save_selection, toggle_selection,
+    _interactive_loop,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -95,6 +96,13 @@ class AdapterExampleTests(unittest.TestCase):
     def test_every_component_has_a_local_tool_probe(self):
         self.assertEqual(set(COMMAND_PROBES), set(COMPONENTS))
 
+    def test_primary_role_groups_cover_each_component_exactly_once(self):
+        grouped = [component for _category, components in INTEGRATION_GROUPS
+                   for component in components]
+        self.assertEqual(set(grouped), set(COMPONENTS))
+        self.assertEqual(len(grouped), len(set(grouped)))
+        self.assertEqual(tuple(grouped), GROUPED_COMPONENTS)
+
     def test_detection_uses_local_command_presence_and_blocks_unavailable_toggle(self):
         installed = {"nats", "kubectl"}
         presence = detect_tools(
@@ -158,11 +166,13 @@ class AdapterExampleTests(unittest.TestCase):
         self.assertTrue(save)
         self.assertEqual(selected, {"slurm"})
         missing_line, missing_attr = next(
-            (text, attr) for _, text, attr in screen.lines if "nats-jetstream" in text
+            (text, attr) for _, text, attr in screen.lines if "ray" in text
         )
         self.assertIn("not found", missing_line)
         self.assertIn("[-]", missing_line)
         self.assertTrue(missing_attr & curses.A_DIM)
+        self.assertTrue(any("CPU / HPC compute pools" in text for _, text, _ in screen.lines))
+        self.assertTrue(any("GPU and AI compute" in text for _, text, _ in screen.lines))
 
         for cancel_key in (ord("q"), 27):
             screen = FakeScreen()
